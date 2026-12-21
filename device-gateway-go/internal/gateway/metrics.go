@@ -36,7 +36,7 @@ type metricSample struct {
 	ObservedAt       float64         `json:"observedAt"`
 }
 
-type metricKey struct{ userID, deviceID string }
+type metricKey struct{ principal, deviceID string }
 
 type metricStore struct {
 	mu              sync.Mutex
@@ -213,7 +213,7 @@ func (c *connection) handleDeviceMetrics(payload []byte) {
 	if json.Unmarshal(message.Samples, &samples) != nil {
 		samples = nil
 	}
-	accepted := c.metrics.store(metricKey{userID: c.hub.userID, deviceID: c.att.DeviceID}, samples, time.Now())
+	accepted := c.metrics.store(metricKey{principal: c.hub.principal, deviceID: c.att.DeviceID}, samples, time.Now())
 	_ = c.writeJSON(struct {
 		Accepted int             `json:"accepted"`
 		BatchID  json.RawMessage `json:"batchId,omitempty"`
@@ -221,7 +221,7 @@ func (c *connection) handleDeviceMetrics(payload []byte) {
 	}{Accepted: accepted, BatchID: message.BatchID, Type: "device_metrics_ack"})
 }
 
-func (s *Server) handleMetrics(w http.ResponseWriter, _ *http.Request, body deviceHTTPBody) {
+func (s *Server) handleMetrics(w http.ResponseWriter, _ *http.Request, principal string, body deviceHTTPBody) {
 	if body.DeviceID == "" {
 		writeText(w, http.StatusBadRequest, "Missing deviceId")
 		return
@@ -229,6 +229,6 @@ func (s *Server) handleMetrics(w http.ResponseWriter, _ *http.Request, body devi
 	var since float64
 	// Upstream defaults non-numeric or absent `since` to zero.
 	_ = json.Unmarshal(body.Since, &since)
-	samples := s.metrics.read(metricKey{userID: body.UserID, deviceID: body.DeviceID}, since, time.Now())
+	samples := s.metrics.read(metricKey{principal: principal, deviceID: body.DeviceID}, since, time.Now())
 	writeJSON(w, http.StatusOK, map[string]any{"samples": samples})
 }

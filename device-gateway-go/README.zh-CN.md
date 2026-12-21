@@ -16,7 +16,7 @@
 ## 接口
 
 - `GET /health` 返回 `OK`
-- `GET /ws?userId=&deviceId=&connectionId=&channel=&hostname=&platform=` 升级为设备 WebSocket 连接
+- `GET /ws?userId=&workspaceId=&deviceId=&connectionId=&channel=&hostname=&platform=` 升级为设备 WebSocket 连接
 - `POST /api/device/status`
 - `POST /api/device/devices`
 - `POST /api/device/message-api`
@@ -26,7 +26,7 @@
 - `POST /api/device/rpc`
 - `POST /api/device/agent/run`
 
-所有 `/api/device/*` 接口都需要 `Authorization: Bearer <SERVICE_TOKEN>`，JSON 请求体必须包含 `userId`。设备 WebSocket 同样需要 `userId`，JWT 与 API Key 认证都必须与该用户一致。API Key（`tokenType: "apiKey"`）始终由 `LOBE_API_BASE_URL` 校验，auth 消息中的 `serverUrl` 会被忽略。不支持 Workspace 设备池及工作区 JWT 路由，额外的 `workspaceId` 字段不会改变设备路由。
+所有 `/api/device/*` 接口都需要 `Authorization: Bearer <SERVICE_TOKEN>`，JSON 请求体必须包含 `userId` 和/或 `workspaceId`；两者同时存在时 `workspaceId` 优先，路由到 `workspace:<id>` 设备池，否则路由到 `user:<id>` 个人设备池。设备 WebSocket 同样需要对应的路由参数（`userId` 或 `workspaceId`）。JWT 与 API Key 认证都必须匹配连接的 principal：工作区 JWT 携带 `workspace_id`（通常 `sub` 为工作区 ID），个人 JWT 与 API Key 解析为 `user:<id>`。API Key（`tokenType: "apiKey"`）始终由 `LOBE_API_BASE_URL` 校验，auth 消息中的 `serverUrl` 会被忽略。
 
 工具调用在重连重发时保留同一 request ID，并绑定首次选定的设备与连接。首次发送后最多重发三次。等待时间为执行超时（默认 30 秒，最少 5 秒）加 45 秒恢复窗口。始终未成功投递时返回 `503 DEVICE_OFFLINE`；成功投递但未收到结果时返回 `504 TIMEOUT`。
 
@@ -36,7 +36,7 @@
 
 已认证的设备发送 `device_metrics` 消息，包含 `batchId` 和 `samples` 数组；网关回复 `{ type: "device_metrics_ack", batchId, accepted }`。样本字段为 `connected`、`cpuCount`、`cpuPercent`、`load1`、`load5`、`load15`、`memoryTotalBytes`、`memoryUsedBytes` 和 `observedAt`（毫秒时间戳），CPU 使用率和负载允许为 `null`。样本还可带上 `diskTotalBytes` 和 `diskUsedBytes`（用户主目录所在磁盘），两者均可选：缺失的字段在读取时省略，显式 `null` 原样返回。样本归属由已认证 socket 的用户和设备 ID 决定，消息中额外提供的 ID 不会改变归属。
 
-`POST /api/device/metrics` 使用 Service Token 认证，接受 `{ userId, deviceId, since? }`，返回按采样时间升序排列的 `{ samples: [...] }`。`deviceId` 必填，数字 `since` 为包含边界的查询起点，缺省或非数字时按零处理。结果限制为最近 48 小时，设备离线后仍可查询；没有历史时返回 `{ samples: [] }`。
+`POST /api/device/metrics` 使用 Service Token 认证，接受 `{ userId, workspaceId?, deviceId, since? }`，返回按采样时间升序排列的 `{ samples: [...] }`。`deviceId` 必填，数字 `since` 为包含边界的查询起点，缺省或非数字时按零处理。结果限制为最近 48 小时，设备离线后仍可查询；没有历史时返回 `{ samples: [] }`。
 
 单批仅处理前 500 条，校验样本字段，丢弃早于 48 小时或超前网关时间超过 10 分钟的样本，并按 `observedAt` 去重。同一时间戳的新样本替换旧样本，重复样本仍计入 ack 的接受数量。正常设备每分钟采样、每五分钟上传；LobeHub 设备页面通常查询最近 12 小时，图表聚合由 LobeHub Server 完成。
 

@@ -32,8 +32,11 @@ The alignment target does not include the following capabilities:
 - Durable Object storage and WebSocket hibernation.
 - Multi-instance coordination.
 - Geo reporting.
-- Shared devices in LobeHub Workspace (team workspaces), workspace device pools, and workspace JWT routing. Only personal devices routed by `userId` are supported.
 - Experimental Labs features marked as alpha by upstream.
+
+## Local additions (self-hosted workspace fork)
+
+- Workspace device pools: a device WebSocket accepts `workspaceId` (without `userId`) and routes to the `workspace:<id>` principal; `/api/device/*` request bodies route by `workspaceId` when present (workspace wins over `userId`); a JWT carrying a matching `workspace_id` claim (the signed workspace-device connect token) authenticates the workspace connection. Personal connections keep routing by `userId` under the `user:<id>` principal.
 
 ## Projects
 

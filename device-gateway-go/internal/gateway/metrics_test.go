@@ -399,7 +399,7 @@ func TestDeviceMetricsWebSocketAndHTTP(t *testing.T) {
 	assertBody(t, res, "Missing deviceId")
 	res = postJSON(t, ts.URL+"/api/device/metrics", "service-token", `{"deviceId":"d1"}`)
 	assertStatus(t, res, 400)
-	assertBody(t, res, "Missing userId")
+	assertBody(t, res, "Missing userId or workspaceId")
 	fresh := NewServer(Config{ServiceToken: "service-token"})
 	if got := fresh.metrics.read(metricKey{"u1", "d1"}, 0, time.Now()); len(got) != 0 {
 		t.Fatal("new process retained metric history")

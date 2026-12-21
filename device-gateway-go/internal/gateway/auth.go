@@ -28,23 +28,27 @@ func newAuthResolver(cfg Config) *authResolver {
 	return &authResolver{cfg: cfg}
 }
 
-func (a *authResolver) resolve(ctx context.Context, storedUserID string, msg authMessage) (string, error) {
+func (a *authResolver) resolve(ctx context.Context, storedPrincipal string, msg authMessage) (string, error) {
 	if msg.Token == "" {
 		return "", errors.New("Missing token")
 	}
 
 	if msg.TokenType == "apiKey" {
 		// API keys are always checked against the configured LobeHub server.
-		// The client's serverUrl is not used: the user id returned by that
-		// server becomes the connection's principal.
-		return verifyAPIKey(ctx, a.cfg.LobeAPIBaseURL, msg.Token)
+		// The client's serverUrl is not used: the user returned by that server
+		// becomes the connection's personal (user) principal.
+		userID, err := verifyAPIKey(ctx, a.cfg.LobeAPIBaseURL, msg.Token)
+		if err != nil {
+			return "", err
+		}
+		return resolvePrincipal(userID, ""), nil
 	}
 
 	if msg.Token == a.cfg.ServiceToken {
-		if storedUserID == "" {
-			return "", errors.New("Missing userId")
+		if storedPrincipal == "" {
+			return "", errors.New("Missing principal")
 		}
-		return storedUserID, nil
+		return storedPrincipal, nil
 	}
 
 	return a.verifyJWT(msg.Token)
@@ -161,7 +165,8 @@ func (a *authResolver) verifyJWT(tokenString string) (string, error) {
 	if sub == "" {
 		return "", errors.New("Missing sub claim")
 	}
-	return sub, nil
+	workspaceID, _ := claims["workspace_id"].(string)
+	return resolvePrincipal(sub, workspaceID), nil
 }
 
 func (a *authResolver) publicKey() (*rsa.PublicKey, error) {

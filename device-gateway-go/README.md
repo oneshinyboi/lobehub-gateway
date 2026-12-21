@@ -16,7 +16,7 @@ The original Cloudflare Worker Device Gateway remains the reference implementati
 ## Endpoints
 
 - `GET /health` returns `OK`
-- `GET /ws?userId=&deviceId=&connectionId=&channel=&hostname=&platform=` upgrades a device WebSocket
+- `GET /ws?userId=&workspaceId=&deviceId=&connectionId=&channel=&hostname=&platform=` upgrades a device WebSocket
 - `POST /api/device/status`
 - `POST /api/device/devices`
 - `POST /api/device/message-api`
@@ -26,7 +26,7 @@ The original Cloudflare Worker Device Gateway remains the reference implementati
 - `POST /api/device/rpc`
 - `POST /api/device/agent/run`
 
-All `/api/device/*` endpoints require `Authorization: Bearer <SERVICE_TOKEN>` and a JSON body containing `userId`. Device WebSockets also require `userId`; JWT and API key authentication must match that user. API keys (`tokenType: "apiKey"`) are verified against `LOBE_API_BASE_URL`; a `serverUrl` in the auth message is ignored. Workspace device pools and workspace JWT routing are not supported. Additional `workspaceId` fields do not change device routing.
+All `/api/device/*` endpoints require `Authorization: Bearer <SERVICE_TOKEN>` and a JSON body containing `userId` and/or `workspaceId`; when both are present `workspaceId` wins and the call routes to the `workspace:<id>` device pool, otherwise it routes to the `user:<id>` personal pool. Device WebSockets require the same routing input (`userId` or `workspaceId`). JWTs and API keys must authenticate the connection's principal: a workspace JWT carries `workspace_id` (and typically `sub` = workspace id), while personal JWTs and API keys resolve to `user:<id>`. API keys (`tokenType: "apiKey"`) are verified against `LOBE_API_BASE_URL`; a `serverUrl` in the auth message is ignored.
 
 Tool calls keep one request ID across reconnects, bind to the initially selected device and connection, and allow at most three retransmissions after the first attempt. A call waits for its execution timeout (default 30 seconds, minimum 5 seconds) plus a 45-second recovery window. If no delivery succeeds it returns `503 DEVICE_OFFLINE`; a delivered call without a result returns `504 TIMEOUT`.
 
@@ -34,9 +34,9 @@ Device tunnels (the LobeHub alpha experiment) are not implemented. Tool-call rec
 
 ## Device Health Metrics
 
-Authenticated devices send `device_metrics` messages with `batchId` and a `samples` array. The gateway replies with `{ type: "device_metrics_ack", batchId, accepted }`. Each sample contains `connected`, `cpuCount`, `cpuPercent`, `load1`, `load5`, `load15`, `memoryTotalBytes`, `memoryUsedBytes`, and `observedAt` (epoch milliseconds). CPU percentage and load readings may be `null`. Samples may also carry `diskTotalBytes` and `diskUsedBytes` (the volume holding the user's home directory); both are optional; a missing field is omitted on read while `null` is kept as `null`. Samples are stored under the authenticated socket's user and device IDs; IDs supplied in the message cannot redirect them.
+Authenticated devices send `device_metrics` messages with `batchId` and a `samples` array. The gateway replies with `{ type: "device_metrics_ack", batchId, accepted }`. Each sample contains `connected`, `cpuCount`, `cpuPercent`, `load1`, `load5`, `load15`, `memoryTotalBytes`, `memoryUsedBytes`, and `observedAt` (epoch milliseconds). CPU percentage and load readings may be `null`. Samples may also carry `diskTotalBytes` and `diskUsedBytes` (the volume holding the user's home directory); both are optional; a missing field is omitted on read while `null` is kept as `null`. Samples are stored under the authenticated socket's principal and device ID; IDs supplied in the message cannot redirect them.
 
-`POST /api/device/metrics` accepts `{ userId, deviceId, since? }` with service-token authentication and returns `{ samples: [...] }` in ascending sampling-time order. `deviceId` is required. A numeric `since` is inclusive; absent or non-numeric values default to zero. Results are restricted to the most recent 48 hours, including when the device is offline. Missing history returns `{ samples: [] }`.
+`POST /api/device/metrics` accepts `{ userId, workspaceId?, deviceId, since? }` with service-token authentication and returns `{ samples: [...] }` in ascending sampling-time order. `deviceId` is required. A numeric `since` is inclusive; absent or non-numeric values default to zero. Results are restricted to the most recent 48 hours, including when the device is offline. Missing history returns `{ samples: [] }`.
 
 The gateway processes the first 500 entries in each batch, validates sample fields, rejects samples older than 48 hours or more than 10 minutes ahead of its clock, and deduplicates by `observedAt`. A later sample at the same timestamp replaces the previous one; duplicates still count as accepted in the ack. Normal devices sample every minute and upload every five minutes. LobeHub's device page normally queries 12 hours of history; aggregation remains on the LobeHub Server.
 

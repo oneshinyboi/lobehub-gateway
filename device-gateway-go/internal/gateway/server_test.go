@@ -51,7 +51,7 @@ func TestHTTPAuthAndOfflineResponses(t *testing.T) {
 
 	res = postJSON(t, httpSrv.URL+"/api/device/status", "service-token", `{}`)
 	assertStatus(t, res, http.StatusBadRequest)
-	assertBody(t, res, "Missing userId")
+	assertBody(t, res, "Missing userId or workspaceId")
 
 	res = postJSON(t, httpSrv.URL+"/api/device/status", "service-token", `{"userId":"u1"}`)
 	assertStatus(t, res, http.StatusOK)
@@ -356,7 +356,7 @@ func TestAgentRunForwardsAllOptionalFields(t *testing.T) {
 	httpSrv := httptest.NewServer(srv.Routes())
 	defer httpSrv.Close()
 
-	ws := dialTestWS(t, httpSrv.URL, "/ws?userId=u1&deviceId=d1&connectionId=conn-1")
+	ws := dialTestWS(t, httpSrv.URL, "/ws?workspaceId=ws-1&deviceId=d1&connectionId=conn-1")
 	defer ws.close()
 	ws.sendJSON(t, map[string]any{"type": "auth", "token": "service-token"})
 	assertWSJSON(t, ws, map[string]any{"type": "auth_success"})

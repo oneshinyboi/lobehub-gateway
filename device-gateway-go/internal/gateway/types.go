@@ -2,6 +2,25 @@ package gateway
 
 import "encoding/json"
 
+const (
+	userPrincipalPrefix      = "user:"
+	workspacePrincipalPrefix = "workspace:"
+)
+
+// resolvePrincipal maps the gateway routing inputs to a device pool (hub) key.
+// A workspace pool always wins over the personal one: workspace connections
+// (and the server's workspace-scoped HTTP calls) carry a workspaceId and are
+// addressed to the `workspace:<id>` principal shared by every member.
+func resolvePrincipal(userID string, workspaceID string) string {
+	if workspaceID != "" {
+		return workspacePrincipalPrefix + workspaceID
+	}
+	if userID != "" {
+		return userPrincipalPrefix + userID
+	}
+	return ""
+}
+
 type DeviceAttachment struct {
 	Authenticated bool   `json:"authenticated"`
 	Channel       string `json:"channel,omitempty"`
@@ -60,6 +79,7 @@ type deviceHTTPBody struct {
 	ToolCall        json.RawMessage `json:"toolCall,omitempty"`
 	TopicID         string          `json:"topicId,omitempty"`
 	UserID          string          `json:"userId"`
+	WorkspaceID     string          `json:"workspaceId,omitempty"`
 
 	// rawPayload preserves the original HTTP request body so handlers that need
 	// verbatim forwarding (e.g. agent run) can mirror the upstream TypeScript
